@@ -12,6 +12,7 @@ using static BBDown.BBDownDownloadUtil;
 using static BBDown.Core.Parser;
 using static BBDown.Core.Logger;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BBDown.Core;
@@ -63,6 +64,8 @@ partial class Program
 
     public static async Task<int> Main(params string[] args)
     {
+        Console.InputEncoding = Encoding.UTF8;
+        Console.OutputEncoding = Encoding.UTF8;
         Console.CancelKeyPress += Console_CancelKeyPress;
         ServicePointManager.DefaultConnectionLimit = 2048;
 
@@ -473,6 +476,7 @@ partial class Program
                 Aria2cArgs = myOption.Aria2cArgs,
                 ForceHttp = myOption.ForceHttp,
                 MultiThread = myOption.MultiThread,
+                MultiThreadCount = myOption.MultiThreadCount,
                 RelatedTask = relatedTask,
             };
 
@@ -697,8 +701,7 @@ partial class Program
                     dfns.ForEach(key => LogColor($"{i++}.{Config.qualitys[key]}"));
                     Log("请选择最想要的清晰度(输入序号): ", false);
                     Console.ForegroundColor = ConsoleColor.Cyan;
-                    vIndex = Convert.ToInt32(Console.ReadLine());
-                    if (vIndex > dfns.Count || vIndex < 0) vIndex = 0;
+                    vIndex = ReadInteractiveIndex(dfns.Count);
                     Console.ResetColor();
                     //重新解析
                     parsedResult.VideoTracks.Clear();

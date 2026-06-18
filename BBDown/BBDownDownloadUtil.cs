@@ -20,6 +20,7 @@ internal static class BBDownDownloadUtil
         public string Aria2cArgs { get; set; } = string.Empty;
         public bool ForceHttp { get; set; } = false;
         public bool MultiThread { get; set; } = false;
+        public int MultiThreadCount { get; set; } = 0;
         public DownloadTask? RelatedTask { get; set; } = null;
     }
 
@@ -125,7 +126,8 @@ internal static class BBDownDownloadUtil
             LogDebug("文件已下载过, 跳过下载");
             return;
         }
-        List<Clip> allClips = GetAllClips(url, fileSize);
+        int parallelism = config.MultiThreadCount > 0 ? config.MultiThreadCount : Environment.ProcessorCount;
+        List<Clip> allClips = GetAllClips(fileSize, parallelism);
         int total = allClips.Count;
         LogDebug("分段数量：{0}", total);
         ConcurrentDictionary<int, long> clipProgress = new();
@@ -133,7 +135,11 @@ internal static class BBDownDownloadUtil
 
         using var progress = new ProgressBar(config.RelatedTask);
         progress.Report(0);
-        await Parallel.ForEachAsync(allClips, async (clip, _) =>
+        var parallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = parallelism
+        };
+        await Parallel.ForEachAsync(allClips, parallelOptions, async (clip, ct) =>
         {
             int retry = 0;
             string tmp = Path.Combine(Path.GetDirectoryName(path)!, clip.index.ToString("00000") + "_" + Path.GetFileNameWithoutExtension(path) + (Path.GetExtension(path).EndsWith(".mp4") ? ".vclip" : ".aclip"));
@@ -153,19 +159,28 @@ internal static class BBDownDownloadUtil
             }
             catch (Exception)
             {
-                if (++retry == 3) throw new Exception($"Failed to download clip {clip.index}");
+                // 偶发的网络错误/CDN限流不应直接放弃并回退单线程, 这里指数退避后重试(断点续传, 不会重下整片)
+                if (++retry >= 8) throw new Exception($"Failed to download clip {clip.index}");
+                await Task.Delay(Math.Min(retry * 1000, 5000), ct);
                 goto reDown;
             }
         });
     }
 
     //此函数主要是切片下载逻辑
-    private static List<Clip> GetAllClips(string url, long fileSize)
+    private static List<Clip> GetAllClips(long fileSize, int threadCount)
     {
         List<Clip> clips = [];
         int index = 0;
         long counter = 0;
         int perSize = 20 * 1024 * 1024;
+        // 让分片数尽量达到并发数, 使多线程真正生效; 同时限制单片下限, 避免过多过小的请求
+        if (threadCount > 1 && fileSize > 0)
+        {
+            const long minSize = 1 * 1024 * 1024; // 单片下限 1MB
+            long target = fileSize / threadCount;
+            perSize = (int)Math.Clamp(target, minSize, perSize);
+        }
         while (fileSize > 0)
         {
             Clip c = new()

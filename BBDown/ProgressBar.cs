@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Globalization;
 using System.Text;
 using System.Threading;
 
@@ -26,6 +27,8 @@ class ProgressBar : IDisposable, IProgress<double>
 	private long downloadedBytes = 0;
 	private string speedString = "";
 	private readonly Timer speedTimer;
+	private readonly bool emitGuiProgress = Console.IsOutputRedirected &&
+		string.Equals(Environment.GetEnvironmentVariable("BBDOWN_GUI_PROGRESS"), "1", StringComparison.Ordinal);
 
 	//服务器模式使用，更新下载任务的进度
 	private DownloadTask? RelatedTask = null;
@@ -41,7 +44,7 @@ class ProgressBar : IDisposable, IProgress<double>
 		// However, if this progressbar is for a server download task,
 		// we still need it to report progress no matter where stdout is redirected.
 		// The prevention of writing garbage should be controlled on the methods do the actual writing.
-		if (!Console.IsOutputRedirected || RelatedTask is not null)
+		if (!Console.IsOutputRedirected || RelatedTask is not null || emitGuiProgress)
 		{
 			ResetTimer();
 			ResetSpeedTimer();
@@ -75,6 +78,14 @@ class ProgressBar : IDisposable, IProgress<double>
 				var delta = downloadedBytes - lastDownloadedBytes;
 				speedString = " - " + BBDownUtil.FormatFileSize(delta) + "/s";
 				lastDownloadedBytes = downloadedBytes;
+				if (emitGuiProgress)
+				{
+					var progress = currentProgress;
+					var totalBytes = progress > 0 ? (long)(downloadedBytes / progress) : 0;
+					Console.Error.WriteLine(
+						string.Create(CultureInfo.InvariantCulture,
+							$"::bbdown-progress percent={progress * 100:0.00} downloaded={downloadedBytes} total={totalBytes} speed={delta}"));
+				}
 				if (RelatedTask is not null) 
 				{
 					RelatedTask.DownloadSpeed = delta;

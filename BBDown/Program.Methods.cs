@@ -481,18 +481,24 @@ internal partial class Program
         {
             Log("请选择一条视频流(输入序号): ", false);
             Console.ForegroundColor = ConsoleColor.Cyan;
-            vIndex = Convert.ToInt32(Console.ReadLine());
-            if (vIndex > parsedResult.VideoTracks.Count || vIndex < 0) vIndex = 0;
+            vIndex = ReadInteractiveIndex(parsedResult.VideoTracks.Count);
             Console.ResetColor();
         }
         if (parsedResult.AudioTracks.Any())
         {
             Log("请选择一条音频流(输入序号): ", false);
             Console.ForegroundColor = ConsoleColor.Cyan;
-            aIndex = Convert.ToInt32(Console.ReadLine());
-            if (aIndex > parsedResult.AudioTracks.Count || aIndex < 0) aIndex = 0;
+            aIndex = ReadInteractiveIndex(parsedResult.AudioTracks.Count);
             Console.ResetColor();
         }
+    }
+
+    private static int ReadInteractiveIndex(int count)
+    {
+        var input = Console.ReadLine() ?? "";
+        var match = InteractiveIndexRegex().Match(input);
+        if (!match.Success || !int.TryParse(match.Value, out var index)) return 0;
+        return index >= 0 && index < count ? index : 0;
     }
 
     /// <summary>
@@ -503,7 +509,19 @@ internal partial class Program
     {
         if (downloadConfig.MultiThread && !url.Contains("-cmcc-"))
         {
-            await MultiThreadDownloadFileAsync(url, destPath, downloadConfig);
+            try
+            {
+                await MultiThreadDownloadFileAsync(url, destPath, downloadConfig);
+            }
+            catch (Exception ex)
+            {
+                LogWarn($"多线程下载失败: {ex.Message}");
+                LogWarn("已自动切换为单线程下载重试...");
+                foreach (var file in new DirectoryInfo(Path.GetDirectoryName(destPath)!).EnumerateFiles("*.?clip")) file.Delete();
+                downloadConfig.MultiThread = false;
+                await DownloadFileAsync(url, destPath, downloadConfig);
+                return;
+            }
             Log($"合并{(video ? "视频" : "音频")}分片...");
             CombineMultipleFilesIntoSingleFile(GetFiles(Path.GetDirectoryName(destPath)!, $".{(video ? "v" : "a")}clip"), destPath);
             Log("清理分片...");
@@ -526,4 +544,6 @@ internal partial class Program
     private static partial Regex AkamRegex();
     [GeneratedRegex("://[^/]+/")]
     private static partial Regex UposRegex();
+    [GeneratedRegex("\\d+")]
+    private static partial Regex InteractiveIndexRegex();
 }

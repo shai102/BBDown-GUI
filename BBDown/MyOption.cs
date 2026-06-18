@@ -15,6 +15,7 @@ internal class MyOption
     public bool Interactive { get; set; }
     public bool HideStreams { get; set; }
     public bool MultiThread { get; set; } = true;
+    public int MultiThreadCount { get; set; } = 0;
     public bool SimplyMux {  get; set; } = false;
     public bool VideoOnly { get; set; }
     public bool AudioOnly { get; set; }

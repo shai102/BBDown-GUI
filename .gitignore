@@ -370,7 +370,26 @@ FodyWeavers.xsd
 # debug log
 debug_*.json
 
+# local credentials and runtime state
+/BBDown.data
+/BBDownTV.data
+/BBDownApp.data
+/BBDown.archives
+/qrcode.png
+/BBDown/BBDown.data
+/BBDown/BBDownTV.data
+/BBDown/BBDownApp.data
+/BBDown/BBDown.archives
+/BBDown/qrcode.png
+
 # dotnet run in `BBDown/` sub folder
 /BBDown/*.mp4
+/BBDown/*.m4a
 /BBDown/*.xml
 /BBDown/*.ass
+/BBDown/*.?clip
+
+# local tooling and packaged builds
+/.dotnet/
+/dotnet-install.ps1
+/dist/
